@@ -8,12 +8,12 @@ include: "/dashboards/*"   # include a LookML dashboard called my_dashboard
 # # and define the joins that connect them together.
 
 datagroup: ecomm_daily {
-  sql_trigger: SELECT MAX(DATE(created_time)) FROM `bigquery-public-data.thelook_ecommerce.order_items` ;;
+  sql_trigger: SELECT MAX(DATE(created_at)) FROM `bigquery-public-data.thelook_ecommerce.order_items` ;;
   max_cache_age: "32 hours"
 }
 
 datagroup: ecomm_monthly {
-  sql_trigger: SELECT MAX(MONTH(created_time)) FROM `bigquery-public-data.thelook_ecommerce.order_items` ;;
+  sql_trigger: SELECT FORMAT_TIMESTAMP('%Y-%m', MAX(created_at)) FROM `bigquery-public-data.thelook_ecommerce.order_items` ;;
   max_cache_age: "32 hours"
 }
 

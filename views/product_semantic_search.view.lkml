@@ -4,40 +4,36 @@ view: product_embeddings_model {
     sql_create:
       CREATE OR REPLACE MODEL ${SQL_TABLE_NAME}
       REMOTE WITH CONNECTION `@{BQML_REMOTE_CONNECTION_ID}`
-      OPTIONS (ENDPOINT = 'textembedding-gecko@003');
+      OPTIONS (ENDPOINT = 'text-embedding-005');
     ;;
   }
 }
 
 view: product_embeddings {
   derived_table: {
-    datagroup_trigger: ecomm_daily
-    publish_as_db_view: yes
-    sql_create:
-    -- This SQL statement creates embeddings for all the rows in the given table (in this case the products lookml view) --
-    CREATE OR REPLACE TABLE ${SQL_TABLE_NAME} AS
-    SELECT ml_generate_embedding_result as text_embedding
-      , * FROM ML.GENERATE_EMBEDDING(
-      MODEL ${product_embeddings_model.SQL_TABLE_NAME},
-      (
-        SELECT *, name as content
-        FROM ${products.SQL_TABLE_NAME}
-      )
-    )
-    WHERE LENGTH(ml_generate_embedding_status) = 0; ;;
-  }
-}
-
-view: product_embeddings_index {
-  derived_table: {
     datagroup_trigger: ecomm_monthly
-    sql_create:
-    -- This SQL statement indexes the embeddings for fast lookup. We specify COSINE similarity here --
-      CREATE OR REPLACE VECTOR INDEX ${SQL_TABLE_NAME}
-      ON ${product_embeddings.SQL_TABLE_NAME}(text_embedding)
-      OPTIONS(index_type = 'IVF',
-        distance_type = 'COSINE',
-        ivf_options = '{"num_lists":500}') ;;
+    publish_as_db_view: yes
+    create_process: {
+      sql_step:
+        -- This SQL statement creates embeddings for all the rows in the given table (in this case the products lookml view) --
+        CREATE OR REPLACE TABLE ${SQL_TABLE_NAME} AS
+        SELECT ml_generate_embedding_result as text_embedding
+          , * EXCEPT (ml_generate_embedding_statistics, ml_generate_embedding_result) FROM ML.GENERATE_EMBEDDING(
+          MODEL ${product_embeddings_model.SQL_TABLE_NAME},
+          (
+            SELECT *, name as content
+            FROM ${products.SQL_TABLE_NAME}
+          )
+        )
+        WHERE LENGTH(ml_generate_embedding_status) = 0 ;;
+      sql_step:
+        -- This SQL statement indexes the embeddings for fast lookup. We specify COSINE similarity here --
+        EXECUTE IMMEDIATE FORMAT(
+          """CREATE OR REPLACE VECTOR INDEX `%s_idx` ON %s(text_embedding) OPTIONS(index_type = 'IVF', distance_type = 'COSINE', ivf_options = '{"num_lists":500}')""",
+          REPLACE("""${SQL_TABLE_NAME}""", "`", ""),
+          """${SQL_TABLE_NAME}"""
+        ) ;;
+    }
   }
 }
 
